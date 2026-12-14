@@ -32,7 +32,7 @@ else:
         template_version = "CICD"
 
 
-AMI_ID="ami-0318274142a45c49c" # ordinary-experts-patterns-mastodon-2.7.0-20260818-0703 (dev AMI)
+AMI_ID="ami-0580b09fb25146c92" # ordinary-experts-patterns-mastodon-2.8.0-20261214-0245 (dev AMI)
 NEXT_RELEASE_PREFIX="v280"
 
 class MastodonStack(Stack):
