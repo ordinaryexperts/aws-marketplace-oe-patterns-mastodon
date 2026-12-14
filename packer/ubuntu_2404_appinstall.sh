@@ -20,8 +20,8 @@ rm $SCRIPT_PREINSTALL
 #  * https://docs.joinmastodon.org/admin/install/
 #
 
-RUBY_VERSION=4.0.5
-MASTODON_VERSION=4.6.6
+RUBY_VERSION=4.0.10
+MASTODON_VERSION=4.6.14
 
 apt-get update && apt-get upgrade -y
 
