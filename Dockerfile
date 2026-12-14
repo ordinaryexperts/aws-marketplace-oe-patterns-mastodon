@@ -1,4 +1,4 @@
-FROM ordinaryexperts/aws-marketplace-patterns-devenv:2.8.3
+FROM ordinaryexperts/aws-marketplace-patterns-devenv:2.8.7
 # FROM devenv:latest
 
 # install dependencies
