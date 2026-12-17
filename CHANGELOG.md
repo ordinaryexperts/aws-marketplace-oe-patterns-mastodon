@@ -2,6 +2,9 @@
 
 # 2.8.0
 
+* Base image is now Debian 13 (trixie) instead of Ubuntu 24.04: Debian provides free security updates for the full package set
+* The default SSH user is now `admin` (was `ubuntu`)
+* The AMI no longer includes the ImageMagick command-line tools: Mastodon 4.6 removed ImageMagick support and processes images with libvips
 * Upgrade Mastodon from 4.6.6 to 4.6.14
   * Security: 4.6.7 fixes a 2FA bypass for LDAP/PAM/SSO accounts and disabled staff keeping admin API access. 4.6.10 hardens ActivityPub identifier verification. 4.6.11 fixes a JSON-LD denial of service. 4.6.13 fixes an LD-Signature verification bypass. 4.6.14 fixes a low-severity open redirect.
   * Ruby 4.0.5 -> 4.0.10 (upstream default since 4.6.10/4.6.12); Node 24 unchanged; assets recompiled in the AMI. Database migrations run automatically at boot as before.

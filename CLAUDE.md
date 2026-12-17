@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is an AWS Marketplace pattern that deploys a production-ready Mastodon instance using CloudFormation/CDK. The project consists of:
 
-1. **Custom AMI** built with Packer (Ubuntu 24.04 with Mastodon pre-installed)
+1. **Custom AMI** built with Packer (Debian 13 (trixie) with Mastodon pre-installed)
 2. **CDK Infrastructure** (Python) that synthesizes to CloudFormation templates
 3. **Product Listing Framework (PLF)** configuration for AWS Marketplace publishing
 
@@ -100,12 +100,11 @@ The main CDK stack (`cdk/mastodon/mastodon_stack.py`) is composed using reusable
 
 ### AMI Configuration
 
-The AMI is built via Packer (`packer/ami.json`) using `packer/ubuntu_2404_appinstall.sh`. It pre-installs:
-- Mastodon application files
-- Ruby, Node.js, and dependencies
+The AMI is built via Packer (`packer/ami.json`) using `packer/debian_13_appinstall.sh`. `ami.json` uses a `source_ami_filter` on the official Debian images (owner `136693071363`, `debian-13-amd64-*`, root device `/dev/xvda`, SSH user `admin`), so Packer picks the latest patched base at build time. The appinstall script delegates common work to `debian_13_{pre,post}install.sh` from `aws-marketplace-utilities` at `SCRIPT_VERSION` (the preinstall provides rsyslog, cron, logrotate, the cfn-bootstrap venv, AWS CLI v2, and the CloudWatch and SSM agents). It pre-installs:
+- Mastodon application files (`MASTODON_VERSION`), Ruby (`RUBY_VERSION`, built with rbenv) and Node.js 24 (NodeSource)
+- libvips and ffmpeg for media processing (no ImageMagick: Mastodon 4.6 removed support for it)
 - nginx as reverse proxy
-- CloudWatch agent
-- AWS Systems Manager agent
+- `python3-boto3` (from apt) for `/root/check-secrets.py`
 
 The AMI ID is hardcoded in `cdk/mastodon/mastodon_stack.py` and must be updated when building new AMIs.
 

@@ -5,14 +5,16 @@
 # broken AMI.
 set -eux
 
-SCRIPT_VERSION=1.6.0
-SCRIPT_PREINSTALL=ubuntu_2204_2404_preinstall.sh
-SCRIPT_POSTINSTALL=ubuntu_2204_2404_postinstall.sh
+# aws-marketplace-utilities commit (feature/debian-13); a SHA because raw.githubusercontent.com
+# caches branch URLs. Task 7 repins this to the 1.11.0 release tag.
+SCRIPT_VERSION=b4a52a6188a0e2cfdc87ff29c292e976a543d468
+SCRIPT_PREINSTALL=debian_13_preinstall.sh
+SCRIPT_POSTINSTALL=debian_13_postinstall.sh
 
 # preinstall steps
-curl -O "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_PREINSTALL"
-chmod +x $SCRIPT_PREINSTALL
-./$SCRIPT_PREINSTALL
+curl -fO "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_PREINSTALL"
+chmod +x "$SCRIPT_PREINSTALL"
+./"$SCRIPT_PREINSTALL"
 rm $SCRIPT_PREINSTALL
 
 #
@@ -31,14 +33,15 @@ apt-get install -y curl wget gnupg apt-transport-https lsb-release ca-certificat
 # Node.js
 curl -sL https://deb.nodesource.com/setup_24.x | bash -
 
-# System packages
+# System packages. No imagemagick: Mastodon 4.6 removed ImageMagick support and
+# processes media with libvips only.
 apt install -y \
-  imagemagick ffmpeg libvips-tools libpq-dev libxml2-dev libxslt1-dev file git-core \
+  ffmpeg libvips-tools libpq-dev libxml2-dev libxslt1-dev file git \
   g++ libprotobuf-dev protobuf-compiler pkg-config gcc autoconf \
-  bison build-essential libssl-dev libyaml-dev libreadline6-dev \
-  zlib1g-dev libncurses5-dev libffi-dev libgdbm-dev \
+  bison build-essential libssl-dev libyaml-dev libreadline-dev \
+  zlib1g-dev libncurses-dev libffi-dev libgdbm-dev \
   nginx nodejs redis-tools postgresql-client \
-  libidn11-dev libicu-dev libjemalloc-dev
+  libidn-dev libicu-dev libjemalloc-dev
 
 # yarn
 corepack enable
@@ -149,7 +152,7 @@ EOF
 chown mastodon:mastodon /home/mastodon/live/lib/tasks/oe.rake
 chmod 664 /home/mastodon/live/lib/tasks/oe.rake
 
-pip install boto3 --break-system-packages
+apt-get -y install python3-boto3
 cat <<EOF > /root/check-secrets.py
 #!/usr/bin/env python3
 
@@ -211,7 +214,7 @@ cp /home/mastodon/live/dist/nginx.conf /etc/nginx/sites-available/mastodon
 usermod -a -G mastodon www-data
 
 # post install steps
-curl -O "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_POSTINSTALL"
+curl -fO "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_POSTINSTALL"
 chmod +x "$SCRIPT_POSTINSTALL"
 ./"$SCRIPT_POSTINSTALL"
 rm $SCRIPT_POSTINSTALL

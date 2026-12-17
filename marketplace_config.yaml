@@ -21,9 +21,9 @@ template_pattern: "mastodon"
 include_standalone_ami: false
 
 # AMI / OS metadata
-operating_system: "UBUNTU"
-operating_system_version: "24.04"
-username: "ubuntu"
+operating_system: "DEBIAN"
+operating_system_version: "13"
+username: "admin"
 recommended_instance_type: "m5.xlarge"
 
 usage_instructions: >-
