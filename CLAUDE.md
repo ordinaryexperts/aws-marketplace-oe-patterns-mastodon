@@ -57,6 +57,8 @@ make ami-ec2-build
 
 ### Testing
 - `make lint` - Run linting checks
+- `make test-unit` - Run the CDK unit tests in `cdk/tests/unit/` (synthesizes the stack and asserts on the template)
+- `make test-integration` - Run the integration tests in `test/integration/` against a deployed stack (`TEST_BASE_URL`, `TEST_STACK_NAME`)
 - `make test-main` - Run main integration test with taskcat (deploys actual stack)
 - `make test-all` - Run all integration tests
 
@@ -112,6 +114,7 @@ The AMI ID is hardcoded in `cdk/mastodon/mastodon_stack.py` and must be updated 
 
 EC2 instances run `cdk/mastodon/user_data.sh` on boot, which:
 - Retrieves secrets from Secrets Manager
+- Looks up the ElastiCache Redis endpoint (not a GetAtt: the `# REDIS_ENDPOINT_WAIT` line is replaced at synth time with cdk-common's boot-time lookup, which exports `$REDIS_HOST`/`$REDIS_PORT`; the GetAtt can resolve empty if the launch template is created before the cluster has an endpoint)
 - Configures Mastodon environment variables
 - Starts Mastodon services
 - Configures CloudWatch Logs
@@ -166,12 +169,12 @@ Test configuration is in `test/main-test/.taskcat.yml`. Tests run on:
 
 ### Python CDK Dependencies
 Defined in `cdk/setup.py`:
-- `aws-cdk-lib==2.120.0`
+- `aws-cdk-lib==2.225.0`
 - `constructs>=10.0.0,<11.0.0`
-- `oe-patterns-cdk-common@4.2.6` (from GitHub, contains reusable constructs)
+- `oe-patterns-cdk-common@4.8.0` (from GitHub, contains reusable constructs)
 
 ### Docker Base Image
-`ordinaryexperts/aws-marketplace-patterns-devenv:2.5.5` - contains CDK, Python, AWS CLI, taskcat, and other tools.
+`ordinaryexperts/aws-marketplace-patterns-devenv:2.8.7` - contains CDK, Python, AWS CLI, taskcat, and other tools.
 
 ## Files to Update When Releasing
 

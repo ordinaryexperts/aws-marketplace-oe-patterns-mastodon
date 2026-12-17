@@ -30,3 +30,6 @@ test-integration-ui: build
 
 test-integration-all: build
 	docker compose run -w /code/test/integration --rm devenv pytest -v
+
+test-unit: build
+	docker compose run -w /code/cdk --rm devenv python3 -m pytest -v tests/unit

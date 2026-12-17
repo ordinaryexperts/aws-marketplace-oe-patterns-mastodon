@@ -175,6 +175,9 @@ ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=$(cat /opt/oe/patterns/instance.json 
 ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=$(cat /opt/oe/patterns/instance.json | jq -r .active_record_encryption_key_derivation_salt)
 ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .active_record_encryption_primary_key)
 
+# Redis endpoint lookup (exports REDIS_HOST / REDIS_PORT); replaced at synth time
+# REDIS_ENDPOINT_WAIT
+
 cat <<EOF > /home/mastodon/live/.env.production
 LOCAL_DOMAIN=${Hostname}
 SINGLE_USER_MODE=false
@@ -190,8 +193,8 @@ DB_PASS="$DB_PASSWORD"
 ES_ENABLED=true
 ES_HOST=${OpenSearchServiceDomain.DomainEndpoint}
 ES_PORT=80
-REDIS_HOST=${RedisCluster.RedisEndpoint.Address}
-REDIS_PORT=${RedisCluster.RedisEndpoint.Port}
+REDIS_HOST=$REDIS_HOST
+REDIS_PORT=$REDIS_PORT
 REDIS_PASSWORD=
 S3_ENABLED=true
 S3_BUCKET=${AssetsBucketName}
