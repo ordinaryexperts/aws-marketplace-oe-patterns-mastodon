@@ -1,12 +1,11 @@
 #!/bin/bash
 # Packer's execute_command invokes this as `bash <path>`, which makes any
-# shebang flags a no-op. Set errexit/nounset/xtrace explicitly so
+# shebang flags a no-op. Set errexit/nounset/xtrace/pipefail explicitly so
 # provisioning failures abort the build instead of silently shipping a
 # broken AMI.
-set -eux
+set -euxo pipefail
 
-# aws-marketplace-utilities commit (feature/debian-13); a SHA because raw.githubusercontent.com
-# caches branch URLs. Task 7 repins this to the 1.11.0 release tag.
+# aws-marketplace-utilities commit (feature/debian-13); a SHA because raw.githubusercontent.com caches branch URLs
 SCRIPT_VERSION=b4a52a6188a0e2cfdc87ff29c292e976a543d468
 SCRIPT_PREINSTALL=debian_13_preinstall.sh
 SCRIPT_POSTINSTALL=debian_13_postinstall.sh
@@ -25,13 +24,15 @@ rm $SCRIPT_PREINSTALL
 RUBY_VERSION=4.0.10
 MASTODON_VERSION=4.6.14
 
-apt-get update && apt-get upgrade -y
+apt-get update
+apt-get upgrade -y
 
 # prereqs
 apt-get install -y curl wget gnupg apt-transport-https lsb-release ca-certificates
 
 # Node.js
-curl -sL https://deb.nodesource.com/setup_24.x | bash -
+# -f: a failed download must fail the build, not fall back to Debian's own (older) nodejs
+curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
 
 # System packages. No imagemagick: Mastodon 4.6 removed ImageMagick support and
 # processes media with libvips only.
@@ -72,7 +73,10 @@ cp /home/mastodon/live/dist/mastodon-*.service /etc/systemd/system/
 # https://stackoverflow.com/a/43830129
 sed -i '/^\[Service\].*/a SyslogIdentifier=mastodon-web' /etc/systemd/system/mastodon-web.service
 sed -i '/^\[Service\].*/a SyslogIdentifier=mastodon-sidekiq' /etc/systemd/system/mastodon-sidekiq.service
+# Since Mastodon 4.3 mastodon-streaming.service is a oneshot shim; the node process runs in the
+# templated mastodon-streaming@.service, which otherwise logs to syslog as "node"
 sed -i '/^\[Service\].*/a SyslogIdentifier=mastodon-streaming' /etc/systemd/system/mastodon-streaming.service
+sed -i '/^\[Service\].*/a SyslogIdentifier=mastodon-streaming' /etc/systemd/system/mastodon-streaming@.service
 cat <<EOF > /etc/rsyslog.d/60-mastodon.conf
 :programname, isequal, "mastodon-web" /var/log/mastodon-web.log
 :programname, isequal, "mastodon-sidekiq" /var/log/mastodon-sidekiq.log

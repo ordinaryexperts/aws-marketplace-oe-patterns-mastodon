@@ -10,6 +10,7 @@
   * Ruby 4.0.5 -> 4.0.10 (upstream default since 4.6.10/4.6.12); Node 24 unchanged; assets recompiled in the AMI. Database migrations run automatically at boot as before.
 * Upgrade oe-patterns-cdk-common 4.5.2 -> 4.8.0: Aurora PostgreSQL 15.13 -> 15.19 (15.13 reaches end of standard support 2026-12-31). The stack update upgrades the cluster in place; the database is offline for a few minutes, so run it in a maintenance window.
 * Fix a first-boot race where Mastodon's Redis host could be empty: CloudFormation can create the launch template before the ElastiCache cluster has an endpoint. Each instance now looks the Redis endpoint up at boot (waits up to 5 minutes). The ASG creation timeout goes from 15 to 20 minutes to cover the wait.
+* Fix the streaming server log: since Mastodon 4.3 the streaming server runs as `mastodon-streaming@4000`, whose output went to syslog instead of `/var/log/mastodon-streaming.log` and its CloudWatch stream. It now goes there again.
 * devenv 2.8.3 -> 2.8.7
 * Bump versioned AMI parameter to `AsgAmiIdv280`
 

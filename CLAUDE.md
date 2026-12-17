@@ -63,7 +63,7 @@ make ami-ec2-build
 - `make test-all` - Run all integration tests
 
 ### AMI Building
-- `make ami-ec2-build AMI_ID=<id> TEMPLATE_VERSION=<version>` - Build AMI with Packer
+- `make ami-ec2-build TEMPLATE_VERSION=<version>` - Build AMI with Packer
 - `make ami-ec2-copy AMI_ID=<id>` - Copy AMI to other regions
 - `make ami-docker-bash` - Interactive bash session in AMI container
 
@@ -163,7 +163,7 @@ Test configuration is in `test/main-test/.taskcat.yml`. Tests run on:
 ## Git Workflow
 
 - Main branch: `develop` (not `main` or `master`)
-- Use git-flow style releases: feature branches → develop → release/X.Y.Z → tags
+- Use git-flow style releases: feature branches -> develop -> release/X.Y.Z -> tags
 
 ## Dependencies
 
@@ -178,7 +178,9 @@ Defined in `cdk/setup.py`:
 
 ## Files to Update When Releasing
 
-1. `cdk/mastodon/mastodon_stack.py` - Update `AMI_ID` constant
-2. `plf_config.yaml` - Product listing metadata (auto-updated by PLF scripts)
-3. `CHANGELOG.md` - Document changes
-4. Git tag with version number
+1. `cdk/mastodon/mastodon_stack.py` - Update `AMI_ID` constant (and `NEXT_RELEASE_PREFIX` for a new version)
+2. `Makefile` - the dev `deploy` target's `AsgAmiIdv280` parameter (renamed with the version) must point at the AMI under test
+3. `marketplace_config.yaml` - AWS Marketplace listing metadata (OS, version, username, diagram URL); pushed to the live listing on submit
+4. `plf_config.yaml` - Product listing metadata for the legacy PLF flow (auto-updated by PLF scripts)
+5. `CHANGELOG.md` - Document changes
+6. Git tag with version number
