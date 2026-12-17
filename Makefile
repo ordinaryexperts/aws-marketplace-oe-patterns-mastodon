@@ -8,12 +8,13 @@ deploy: build
 	--require-approval never \
 	--parameters AlbCertificateArn=arn:aws:acm:us-east-1:992593896645:certificate/943928d7-bfce-469c-b1bf-11561024580e \
 	--parameters AlbIngressCidr=0.0.0.0/0 \
-	--parameters AsgAmiIdv280=ami-0580b09fb25146c92 \
+	--parameters AsgAmiIdv280=ami-01f176cc7437453f4 \
 	--parameters AsgReprovisionString=20260730.1 \
 	--parameters DnsHostname=mastodon-${USER}.dev.patterns.ordinaryexperts.com \
 	--parameters DnsRoute53HostedZoneName=dev.patterns.ordinaryexperts.com \
 	--parameters OpenSearchServiceCreateServiceLinkedRole="false" \
-	--parameters Name="OE Mastodon"
+	--parameters Name="OE Mastodon" \
+	--parameters SesCreateDomainIdentity=false
 
 # Integration testing targets
 test-integration: build
