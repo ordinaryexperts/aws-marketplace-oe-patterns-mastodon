@@ -32,7 +32,7 @@ else:
         template_version = "CICD"
 
 
-AMI_ID="ami-0580b09fb25146c92" # ordinary-experts-patterns-mastodon-2.8.0-20261214-0245 (dev AMI)
+AMI_ID="ami-07960117f749fb49a" # ordinary-experts-patterns-mastodon-2.8.0-20261217-0338
 NEXT_RELEASE_PREFIX="v280"
 
 class MastodonStack(Stack):
@@ -113,12 +113,18 @@ class MastodonStack(Stack):
         # asg
         with open("mastodon/user_data.sh") as f:
             user_data = f.read()
+        # look the Redis endpoint up at boot: the GetAtt can resolve empty if the
+        # launch template is created before the cluster has an endpoint
+        if user_data.count("# REDIS_ENDPOINT_WAIT\n") != 1:
+            raise ValueError("mastodon/user_data.sh must contain exactly one '# REDIS_ENDPOINT_WAIT' line")
+        user_data = user_data.replace("# REDIS_ENDPOINT_WAIT\n", redis.wait_for_endpoint_user_data())
         asg = Asg(
             self,
             "Asg",
-            additional_iam_role_policies=[asg_update_secret_policy],
+            additional_iam_role_policies=[asg_update_secret_policy, redis.describe_policy()],
             ami_id=AMI_ID,
             ami_id_param_name_suffix=NEXT_RELEASE_PREFIX,
+            create_and_update_timeout_minutes=20, # 15 (the default) for the Mastodon boot + 5 for the Redis endpoint wait
             default_instance_type="t3.small",
             secret_arns=[db_secret.secret_arn(), ses.secret_arn()],
             use_graviton=False,
