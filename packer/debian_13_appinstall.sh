@@ -1,18 +1,19 @@
 #!/bin/bash
 # Packer's execute_command invokes this as `bash <path>`, which makes any
-# shebang flags a no-op. Set errexit/nounset/xtrace explicitly so
+# shebang flags a no-op. Set errexit/nounset/xtrace/pipefail explicitly so
 # provisioning failures abort the build instead of silently shipping a
 # broken AMI.
-set -eux
+set -euxo pipefail
 
-SCRIPT_VERSION=1.6.0
-SCRIPT_PREINSTALL=ubuntu_2204_2404_preinstall.sh
-SCRIPT_POSTINSTALL=ubuntu_2204_2404_postinstall.sh
+# aws-marketplace-utilities release with the shared pre/postinstall scripts
+SCRIPT_VERSION=1.11.0
+SCRIPT_PREINSTALL=debian_13_preinstall.sh
+SCRIPT_POSTINSTALL=debian_13_postinstall.sh
 
 # preinstall steps
-curl -O "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_PREINSTALL"
-chmod +x $SCRIPT_PREINSTALL
-./$SCRIPT_PREINSTALL
+curl -fO "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_PREINSTALL"
+chmod +x "$SCRIPT_PREINSTALL"
+./"$SCRIPT_PREINSTALL"
 rm $SCRIPT_PREINSTALL
 
 #
@@ -20,25 +21,28 @@ rm $SCRIPT_PREINSTALL
 #  * https://docs.joinmastodon.org/admin/install/
 #
 
-RUBY_VERSION=4.0.5
-MASTODON_VERSION=4.6.6
+RUBY_VERSION=4.0.10
+MASTODON_VERSION=4.6.14
 
-apt-get update && apt-get upgrade -y
+apt-get update
+apt-get upgrade -y
 
 # prereqs
 apt-get install -y curl wget gnupg apt-transport-https lsb-release ca-certificates
 
 # Node.js
-curl -sL https://deb.nodesource.com/setup_24.x | bash -
+# -f: a failed download must fail the build, not fall back to Debian's own (older) nodejs
+curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
 
-# System packages
+# System packages. No imagemagick: Mastodon 4.6 removed ImageMagick support and
+# processes media with libvips only.
 apt install -y \
-  imagemagick ffmpeg libvips-tools libpq-dev libxml2-dev libxslt1-dev file git-core \
+  ffmpeg libvips-tools libpq-dev libxml2-dev libxslt1-dev file git \
   g++ libprotobuf-dev protobuf-compiler pkg-config gcc autoconf \
-  bison build-essential libssl-dev libyaml-dev libreadline6-dev \
-  zlib1g-dev libncurses5-dev libffi-dev libgdbm-dev \
+  bison build-essential libssl-dev libyaml-dev libreadline-dev \
+  zlib1g-dev libncurses-dev libffi-dev libgdbm-dev \
   nginx nodejs redis-tools postgresql-client \
-  libidn11-dev libicu-dev libjemalloc-dev
+  libidn-dev libicu-dev libjemalloc-dev
 
 # yarn
 corepack enable
@@ -69,7 +73,10 @@ cp /home/mastodon/live/dist/mastodon-*.service /etc/systemd/system/
 # https://stackoverflow.com/a/43830129
 sed -i '/^\[Service\].*/a SyslogIdentifier=mastodon-web' /etc/systemd/system/mastodon-web.service
 sed -i '/^\[Service\].*/a SyslogIdentifier=mastodon-sidekiq' /etc/systemd/system/mastodon-sidekiq.service
+# Since Mastodon 4.3 mastodon-streaming.service is a oneshot shim; the node process runs in the
+# templated mastodon-streaming@.service, which otherwise logs to syslog as "node"
 sed -i '/^\[Service\].*/a SyslogIdentifier=mastodon-streaming' /etc/systemd/system/mastodon-streaming.service
+sed -i '/^\[Service\].*/a SyslogIdentifier=mastodon-streaming' /etc/systemd/system/mastodon-streaming@.service
 cat <<EOF > /etc/rsyslog.d/60-mastodon.conf
 :programname, isequal, "mastodon-web" /var/log/mastodon-web.log
 :programname, isequal, "mastodon-sidekiq" /var/log/mastodon-sidekiq.log
@@ -149,7 +156,7 @@ EOF
 chown mastodon:mastodon /home/mastodon/live/lib/tasks/oe.rake
 chmod 664 /home/mastodon/live/lib/tasks/oe.rake
 
-pip install boto3 --break-system-packages
+apt-get -y install python3-boto3
 cat <<EOF > /root/check-secrets.py
 #!/usr/bin/env python3
 
@@ -211,7 +218,7 @@ cp /home/mastodon/live/dist/nginx.conf /etc/nginx/sites-available/mastodon
 usermod -a -G mastodon www-data
 
 # post install steps
-curl -O "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_POSTINSTALL"
+curl -fO "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_POSTINSTALL"
 chmod +x "$SCRIPT_POSTINSTALL"
 ./"$SCRIPT_POSTINSTALL"
 rm $SCRIPT_POSTINSTALL

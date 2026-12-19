@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is an AWS Marketplace pattern that deploys a production-ready Mastodon instance using CloudFormation/CDK. The project consists of:
 
-1. **Custom AMI** built with Packer (Ubuntu 24.04 with Mastodon pre-installed)
+1. **Custom AMI** built with Packer (Debian 13 (trixie) with Mastodon pre-installed)
 2. **CDK Infrastructure** (Python) that synthesizes to CloudFormation templates
 3. **Product Listing Framework (PLF)** configuration for AWS Marketplace publishing
 
@@ -57,11 +57,13 @@ make ami-ec2-build
 
 ### Testing
 - `make lint` - Run linting checks
+- `make test-unit` - Run the CDK unit tests in `cdk/tests/unit/` (synthesizes the stack and asserts on the template)
+- `make test-integration` - Run the integration tests in `test/integration/` against a deployed stack (`TEST_BASE_URL`, `TEST_STACK_NAME`)
 - `make test-main` - Run main integration test with taskcat (deploys actual stack)
 - `make test-all` - Run all integration tests
 
 ### AMI Building
-- `make ami-ec2-build AMI_ID=<id> TEMPLATE_VERSION=<version>` - Build AMI with Packer
+- `make ami-ec2-build TEMPLATE_VERSION=<version>` - Build AMI with Packer
 - `make ami-ec2-copy AMI_ID=<id>` - Copy AMI to other regions
 - `make ami-docker-bash` - Interactive bash session in AMI container
 
@@ -100,12 +102,11 @@ The main CDK stack (`cdk/mastodon/mastodon_stack.py`) is composed using reusable
 
 ### AMI Configuration
 
-The AMI is built via Packer (`packer/ami.json`) using `packer/ubuntu_2404_appinstall.sh`. It pre-installs:
-- Mastodon application files
-- Ruby, Node.js, and dependencies
+The AMI is built via Packer (`packer/ami.json`) using `packer/debian_13_appinstall.sh`. `ami.json` uses a `source_ami_filter` on the official Debian images (owner `136693071363`, `debian-13-amd64-*`, root device `/dev/xvda`, SSH user `admin`), so Packer picks the latest patched base at build time. The appinstall script delegates common work to `debian_13_{pre,post}install.sh` from `aws-marketplace-utilities` at `SCRIPT_VERSION` (the preinstall provides rsyslog, cron, logrotate, the cfn-bootstrap venv, AWS CLI v2, and the CloudWatch and SSM agents). It pre-installs:
+- Mastodon application files (`MASTODON_VERSION`), Ruby (`RUBY_VERSION`, built with rbenv) and Node.js 24 (NodeSource)
+- libvips and ffmpeg for media processing (no ImageMagick: Mastodon 4.6 removed support for it)
 - nginx as reverse proxy
-- CloudWatch agent
-- AWS Systems Manager agent
+- `python3-boto3` (from apt) for `/root/check-secrets.py`
 
 The AMI ID is hardcoded in `cdk/mastodon/mastodon_stack.py` and must be updated when building new AMIs.
 
@@ -113,6 +114,7 @@ The AMI ID is hardcoded in `cdk/mastodon/mastodon_stack.py` and must be updated 
 
 EC2 instances run `cdk/mastodon/user_data.sh` on boot, which:
 - Retrieves secrets from Secrets Manager
+- Looks up the ElastiCache Redis endpoint (not a GetAtt: the `# REDIS_ENDPOINT_WAIT` line is replaced at synth time with cdk-common's boot-time lookup, which exports `$REDIS_HOST`/`$REDIS_PORT`; the GetAtt can resolve empty if the launch template is created before the cluster has an endpoint)
 - Configures Mastodon environment variables
 - Starts Mastodon services
 - Configures CloudWatch Logs
@@ -161,22 +163,24 @@ Test configuration is in `test/main-test/.taskcat.yml`. Tests run on:
 ## Git Workflow
 
 - Main branch: `develop` (not `main` or `master`)
-- Use git-flow style releases: feature branches → develop → release/X.Y.Z → tags
+- Use git-flow style releases: feature branches -> develop -> release/X.Y.Z -> tags
 
 ## Dependencies
 
 ### Python CDK Dependencies
 Defined in `cdk/setup.py`:
-- `aws-cdk-lib==2.120.0`
+- `aws-cdk-lib==2.225.0`
 - `constructs>=10.0.0,<11.0.0`
-- `oe-patterns-cdk-common@4.2.6` (from GitHub, contains reusable constructs)
+- `oe-patterns-cdk-common@4.8.0` (from GitHub, contains reusable constructs)
 
 ### Docker Base Image
-`ordinaryexperts/aws-marketplace-patterns-devenv:2.5.5` - contains CDK, Python, AWS CLI, taskcat, and other tools.
+`ordinaryexperts/aws-marketplace-patterns-devenv:2.8.7` - contains CDK, Python, AWS CLI, taskcat, and other tools.
 
 ## Files to Update When Releasing
 
-1. `cdk/mastodon/mastodon_stack.py` - Update `AMI_ID` constant
-2. `plf_config.yaml` - Product listing metadata (auto-updated by PLF scripts)
-3. `CHANGELOG.md` - Document changes
-4. Git tag with version number
+1. `cdk/mastodon/mastodon_stack.py` - Update `AMI_ID` constant (and `NEXT_RELEASE_PREFIX` for a new version)
+2. `Makefile` - the dev `deploy` target's `AsgAmiIdv280` parameter (renamed with the version) must point at the AMI under test
+3. `marketplace_config.yaml` - AWS Marketplace listing metadata (OS, version, username, diagram URL); pushed to the live listing on submit
+4. `plf_config.yaml` - Product listing metadata for the legacy PLF flow (auto-updated by PLF scripts)
+5. `CHANGELOG.md` - Document changes
+6. Git tag with version number
