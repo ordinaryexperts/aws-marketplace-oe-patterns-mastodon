@@ -17,7 +17,7 @@ from oe_patterns_cdk_common.assets_bucket import AssetsBucket
 from oe_patterns_cdk_common.aurora_cluster import AuroraPostgresql
 from oe_patterns_cdk_common.db_secret import DbSecret
 from oe_patterns_cdk_common.dns import Dns
-from oe_patterns_cdk_common.elasticache_cluster import ElasticacheRedis
+from oe_patterns_cdk_common.elasticache_cluster import ElasticacheValkey
 from oe_patterns_cdk_common.open_search_service import OpenSearchService
 from oe_patterns_cdk_common.ses import Ses
 from oe_patterns_cdk_common.util import Util
@@ -32,8 +32,8 @@ else:
         template_version = "CICD"
 
 
-AMI_ID="ami-07960117f749fb49a" # ordinary-experts-patterns-mastodon-2.8.0-20261217-0338
-NEXT_RELEASE_PREFIX="v280"
+AMI_ID="ami-0550d9f5e77e2d4e0" # ordinary-experts-patterns-mastodon-3.0.0-20261226-0655 (prod AMI)
+NEXT_RELEASE_PREFIX="v300"
 
 class MastodonStack(Stack):
 
@@ -76,8 +76,11 @@ class MastodonStack(Stack):
             "DbSecret"
         )
 
-        # redis
-        redis = ElasticacheRedis(
+        # redis: Mastodon 5.0 needs Redis 7.2+, which ElastiCache offers only as
+        # Valkey. ElasticacheValkey keeps the 2.x Redis OSS cluster and upgrades
+        # it to Valkey in place, so existing stacks keep their Sidekiq queues
+        # and feeds.
+        redis = ElasticacheValkey(
             self,
             "Redis",
             custom_parameters={
@@ -124,7 +127,10 @@ class MastodonStack(Stack):
             additional_iam_role_policies=[asg_update_secret_policy, redis.describe_policy()],
             ami_id=AMI_ID,
             ami_id_param_name_suffix=NEXT_RELEASE_PREFIX,
-            create_and_update_timeout_minutes=20, # 15 (the default) for the Mastodon boot + 5 for the Redis endpoint wait
+            # 30 for the Valkey wait (the in-place engine upgrade on create and on the
+            # 2.x -> 3.x update) + 30 for the Mastodon boot including database
+            # migrations (4.6 -> 5.0 runs the long 4.7 migrations)
+            create_and_update_timeout_minutes=60,
             default_instance_type="t3.small",
             secret_arns=[db_secret.secret_arn(), ses.secret_arn()],
             use_graviton=False,

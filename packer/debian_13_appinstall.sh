@@ -6,7 +6,7 @@
 set -euxo pipefail
 
 # aws-marketplace-utilities release with the shared pre/postinstall scripts
-SCRIPT_VERSION=1.11.0
+SCRIPT_VERSION=1.13.0
 SCRIPT_PREINSTALL=debian_13_preinstall.sh
 SCRIPT_POSTINSTALL=debian_13_postinstall.sh
 
@@ -22,7 +22,7 @@ rm $SCRIPT_PREINSTALL
 #
 
 RUBY_VERSION=4.0.10
-MASTODON_VERSION=4.6.14
+MASTODON_VERSION=5.0.4
 
 apt-get update
 apt-get upgrade -y

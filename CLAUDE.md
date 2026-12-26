@@ -10,7 +10,7 @@ This is an AWS Marketplace pattern that deploys a production-ready Mastodon inst
 2. **CDK Infrastructure** (Python) that synthesizes to CloudFormation templates
 3. **Product Listing Framework (PLF)** configuration for AWS Marketplace publishing
 
-The infrastructure includes: VPC, Auto Scaling Groups (EC2), Aurora PostgreSQL, ElastiCache Redis, OpenSearch Service, S3, SES, Route53, ACM, and supporting services (IAM, Secrets Manager, SSM).
+The infrastructure includes: VPC, Auto Scaling Groups (EC2), Aurora PostgreSQL, ElastiCache Valkey (Redis-compatible), OpenSearch Service, S3, SES, Route53, ACM, and supporting services (IAM, Secrets Manager, SSM).
 
 ## Upgrade Workflow
 
@@ -94,7 +94,7 @@ The main CDK stack (`cdk/mastodon/mastodon_stack.py`) is composed using reusable
 3. **AssetsBucket** - S3 bucket for user-generated content (images, videos)
 4. **Ses** - SES domain identity with Easy DKIM for email
 5. **DbSecret** - Secrets Manager for database credentials
-6. **ElasticacheRedis** - Redis cluster for caching (with `maxmemory-policy: noeviction`)
+6. **ElasticacheValkey** - Valkey 8.2 for Sidekiq and feeds (`maxmemory-policy: noeviction`). Mastodon 5.0 needs Redis 7.2+, which ElastiCache offers only as Valkey. The construct keeps the 2.x Redis OSS `RedisCluster` (never change its properties: ElastiCache rejects modifying a cluster inside a replication group and the rollback fails too), wraps it in a single-node replication group and upgrades that in place to Valkey, both through the `RedisReplicationGroup` custom resource (a custom resource because deleting a native replication group deletes its member cluster, so a rolled-back update would lose the data). Its node type comes from the `RedisClusterNodeTypePin` custom resource; node type parameter changes go to the replication group.
 7. **OpenSearchService** - OpenSearch domain for full-text search
 8. **AuroraPostgresql** - Aurora PostgreSQL cluster (multi-AZ)
 9. **Alb** - Application Load Balancer with ACM certificate
@@ -114,7 +114,7 @@ The AMI ID is hardcoded in `cdk/mastodon/mastodon_stack.py` and must be updated 
 
 EC2 instances run `cdk/mastodon/user_data.sh` on boot, which:
 - Retrieves secrets from Secrets Manager
-- Looks up the ElastiCache Redis endpoint (not a GetAtt: the `# REDIS_ENDPOINT_WAIT` line is replaced at synth time with cdk-common's boot-time lookup, which exports `$REDIS_HOST`/`$REDIS_PORT`; the GetAtt can resolve empty if the launch template is created before the cluster has an endpoint)
+- Looks up the Valkey replication group's primary endpoint and waits until the group runs Valkey (not a GetAtt: the `# REDIS_ENDPOINT_WAIT` line is replaced at synth time with cdk-common's boot-time lookup, which exports `$REDIS_HOST`/`$REDIS_PORT`; the GetAtt can resolve empty if the launch template is created before the cluster has an endpoint)
 - Configures Mastodon environment variables
 - Starts Mastodon services
 - Configures CloudWatch Logs
@@ -171,7 +171,7 @@ Test configuration is in `test/main-test/.taskcat.yml`. Tests run on:
 Defined in `cdk/setup.py`:
 - `aws-cdk-lib==2.225.0`
 - `constructs>=10.0.0,<11.0.0`
-- `oe-patterns-cdk-common@4.8.0` (from GitHub, contains reusable constructs)
+- `oe-patterns-cdk-common@4.11.0` (from GitHub, contains reusable constructs)
 
 ### Docker Base Image
 `ordinaryexperts/aws-marketplace-patterns-devenv:2.8.7` - contains CDK, Python, AWS CLI, taskcat, and other tools.
@@ -179,7 +179,7 @@ Defined in `cdk/setup.py`:
 ## Files to Update When Releasing
 
 1. `cdk/mastodon/mastodon_stack.py` - Update `AMI_ID` constant (and `NEXT_RELEASE_PREFIX` for a new version)
-2. `Makefile` - the dev `deploy` target's `AsgAmiIdv280` parameter (renamed with the version) must point at the AMI under test
+2. `Makefile` - the dev `deploy` target's `AsgAmiIdv300` parameter (renamed with the version) must point at the AMI under test
 3. `marketplace_config.yaml` - AWS Marketplace listing metadata (OS, version, username, diagram URL); pushed to the live listing on submit
 4. `plf_config.yaml` - Product listing metadata for the legacy PLF flow (auto-updated by PLF scripts)
 5. `CHANGELOG.md` - Document changes

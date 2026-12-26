@@ -20,7 +20,7 @@ The Ordinary Experts Mastodon AWS Marketplace product is a CloudFormation templa
 * VPC (operator can pass in VPC info or product can create a VPC)
 * EC2 - it provisions an Auto Scaling Group for the web application tier
 * Aurora Postgres - for persistent database
-* ElastiCache Redis - for cache
+* ElastiCache Valkey (Redis-compatible) - for Sidekiq queues, feeds and cache
 * OpenSearch Service - for site search
 * S3 - to store user-generated binary files (images, etc)
 * SES - for sending email

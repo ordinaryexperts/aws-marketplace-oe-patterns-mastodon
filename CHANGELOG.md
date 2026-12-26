@@ -1,5 +1,40 @@
 # Unreleased
 
+# 3.0.0
+
+**Upgrade notes for existing 2.x stacks. Plan a 1-hour maintenance window.**
+
+* Before you update, take a manual snapshot of the Aurora cluster: RDS console, the stack's `DbCluster`, Actions, Take snapshot. The update runs Mastodon's database migrations, and you can't roll the database back to 4.6 afterwards.
+* Update the stack with the 3.0.0 template and keep your existing parameter values. Don't change `RedisClusterCacheNodeType` in the same update. You can change it in a later update.
+* What the update does:
+  * Mastodon 5.0 needs Redis 7.2 or newer, which ElastiCache offers only as Valkey. So the update upgrades the ElastiCache Redis OSS 7.0 cluster to Valkey 8.2 in place. All Redis data is kept, including Sidekiq queues, scheduled jobs, retries and home feeds, and the endpoint doesn't change. Redis stays readable throughout. Writes pause for a few seconds at the switch-over.
+  * A new 3.0.0 instance starts, waits for Valkey, and runs the 4.6 to 5.0 database migrations, which include the long 4.7 migrations. Only then does it replace the 2.8.0 instance. The new instance has 60 minutes to finish booting (was 20). On a server with a large database the migrations can take much longer than in our test, and if they exceed that limit, the update rolls back.
+  * Until the switch, the 2.8.0 instance keeps serving on a database that is already migrated, so some requests or background jobs may fail for those minutes. Sidekiq retries failed jobs.
+  * If the update fails and rolls back, the Redis/Valkey data is kept and the 2.8.0 instance keeps running. If the Valkey upgrade had already happened, the rollback leaves the replication group and its Valkey parameter group in place. CloudFormation then reports `RedisValkeyParameterGroup` as DELETE_FAILED, but the stack still ends in UPDATE_ROLLBACK_COMPLETE. Retrying the update adopts the group. After that you can delete the old, now unused parameter group. If migrations had already run, restore the snapshot before retrying.
+  * Our test with a small server took 22 minutes, with every health check answering 200 throughout. We also tested an update that failed and rolled back after the Valkey upgrade had started, followed by a retry. Posts, follows, home feeds, a scheduled poll-end job and Sidekiq's counters all survived, and new posts reached followers' feeds afterwards.
+* After the update:
+  * Users who haven't visited since your server ran Mastodon 4.3 are logged out once, because 4.7 dropped pre-4.3 session cookies.
+  * You don't need to run anything: migrations run at boot, and home feeds are kept.
+* Cost: Valkey nodes cost 20% less than Redis OSS nodes of the same type. The update also adds two small Lambda functions, which run only during stack operations.
+
+**Changes**
+
+* Upgrade Mastodon from 4.6.14 to 5.0.4: new web interface, relay controls, a Server Health admin page, and more. See the [5.0.0 release notes](https://github.com/mastodon/mastodon/releases/tag/v5.0.0) and the 4.7.0 notes.
+  * Security: 5.0.2 fixes a search indexing denial of service. 5.0.3 fixes an FEP-8b32 EdDSA proof bypass (high), LDAP/PAM logins bypassing WebAuthn 2FA (high), and canonical email blocks not normalizing domains (moderate).
+  * Removed upstream: `tootctl accounts fix-duplicate`, the settings Discovery area, and `vapid_key` in the Application API entity. Account registration through `POST /api/v1/accounts` is deprecated.
+  * Ruby 4.0.10 and Node.js 24 are unchanged. Assets are recompiled in the AMI.
+* ElastiCache: Redis OSS 7.0 -> Valkey 8.2, upgraded in place (oe-patterns-cdk-common 4.11.0 `ElasticacheValkey`). The template keeps the existing `RedisCluster` resource and adds:
+  * `RedisReplicationGroup`, a custom resource that wraps the cluster in a single-node replication group, upgrades it to Valkey, and applies later `RedisClusterCacheNodeType` changes. The stack update can return while a resize is still finishing.
+  * `RedisValkeyParameterGroup`, still with `maxmemory-policy noeviction`.
+  * `RedisClusterNodeTypePin`, which keeps the original cluster's properties unchanged.
+  * Two small Lambda functions behind these custom resources.
+  * If a 3.0.0 update rolls back, the original cluster and its data are kept, and the 2.8.0 instance keeps working, on Valkey if the upgrade had already happened. Retrying the update picks up where it left off.
+  * New stacks go through the same steps.
+* Upgrade oe-patterns-cdk-common 4.8.0 -> 4.11.0. 4.9.0 cuts the system log group's retention from 2 years to 90 days, so on update CloudWatch expires system log events older than 90 days (boot, syslog, auth.log). App logs keep 2 years.
+* Security hardening: `/opt/oe/patterns/secret.json` and `instance.json` are created root-only, and `/home/mastodon/live/.env.production` is `root:mastodon` mode 0640. Before, they were world-readable on the instance.
+* aws-marketplace-utilities packer scripts 1.11.0 -> 1.13.0
+* Bump versioned AMI parameter to `AsgAmiIdv300`
+
 # 2.8.0
 
 * Base image is now Debian 13 (trixie) instead of Ubuntu 24.04: Debian provides free security updates for the full package set
