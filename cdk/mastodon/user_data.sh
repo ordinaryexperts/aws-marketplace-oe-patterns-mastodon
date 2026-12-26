@@ -142,6 +142,8 @@ openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
 mkdir -p /opt/oe/patterns
 
 # secretsmanager
+# secret.json and instance.json hold credentials: create them root-only
+umask 077
 SECRET_ARN="${DbSecretArn}"
 echo $SECRET_ARN > /opt/oe/patterns/secret-arn.txt
 SECRET_NAME=$(aws secretsmanager list-secrets --query "SecretList[?ARN=='$SECRET_ARN'].Name" --output text)
@@ -174,10 +176,14 @@ VAPID_PUBLIC_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .vapid_public_key)
 ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .active_record_encryption_deterministic_key)
 ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=$(cat /opt/oe/patterns/instance.json | jq -r .active_record_encryption_key_derivation_salt)
 ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .active_record_encryption_primary_key)
+umask 022
 
 # Redis endpoint lookup (exports REDIS_HOST / REDIS_PORT); replaced at synth time
 # REDIS_ENDPOINT_WAIT
 
+# .env.production holds credentials: root:mastodon 0640, created that way (no world-readable window)
+rm -f /home/mastodon/live/.env.production
+install -m 0640 -o root -g mastodon /dev/null /home/mastodon/live/.env.production
 cat <<EOF > /home/mastodon/live/.env.production
 LOCAL_DOMAIN=${Hostname}
 SINGLE_USER_MODE=false

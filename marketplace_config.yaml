@@ -36,7 +36,7 @@ usage_instructions: >-
 # CloudFormation delivery option details
 delivery_option:
   short_description: |
-    Deploy a production-ready Mastodon social network on AWS with this CloudFormation template and custom AMI. Provisions VPC, Auto Scaling Group, Aurora PostgreSQL, ElastiCache Redis, OpenSearch, S3, SES, and Route53.
+    Deploy a production-ready Mastodon social network on AWS with this CloudFormation template and custom AMI. Provisions VPC, Auto Scaling Group, Aurora PostgreSQL, ElastiCache Valkey, OpenSearch, S3, SES, and Route53.
   long_description: |
     Mastodon on AWS by FOSSonCloud deploys a production-ready Mastodon instance using AWS best practices.
 
@@ -46,7 +46,7 @@ delivery_option:
     - Application Load Balancer with ACM certificate for HTTPS
     - Auto Scaling Group with EC2 instances running Mastodon
     - Aurora PostgreSQL cluster (multi-AZ)
-    - ElastiCache Redis cluster (maxmemory-policy: noeviction)
+    - ElastiCache Valkey (Redis-compatible) replication group (maxmemory-policy: noeviction)
     - OpenSearch Service domain for full-text search
     - S3 bucket for user-uploaded media
     - SES domain identity with Easy DKIM for email delivery
@@ -59,4 +59,4 @@ delivery_option:
 
     - Route 53 hosted zone for DNS
     - ACM certificate for HTTPS
-  architecture_diagram_url: "https://ordinary-experts-aws-marketplace-pattern-artifacts.s3.amazonaws.com/mastodon/2.8.0/diagram.png"
+  architecture_diagram_url: "https://ordinary-experts-aws-marketplace-pattern-artifacts.s3.amazonaws.com/mastodon/3.0.0/diagram.png"
