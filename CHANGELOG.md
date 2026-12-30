@@ -1,5 +1,7 @@
 # Unreleased
 
+* The instance now reports success to CloudFormation only once Mastodon answers `/health` (the load balancer's health check) through nginx, within 10 minutes, rather than when `systemctl restart` returns. Boot also fails when `rake db:migrate` fails, and instead of configuring Mastodon with a secret that is missing, empty or `null` (a failed Secrets Manager or Parameter Store fetch, or a failed `check-secrets.py`). Before, a failed migration still signalled success.
+
 # 3.0.0
 
 **Upgrade notes for existing 2.x stacks. Plan a 1-hour maintenance window.**

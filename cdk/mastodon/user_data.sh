@@ -1,5 +1,15 @@
 #!/bin/bash
 
+# fail MSG: signal CloudFormation FAILURE and stop instead of running a broken instance
+fail() { echo "ERROR: $1"; cfn-signal --exit-code 1 --stack ${AWS::StackName} --resource Asg --region ${AWS::Region}; exit 1; }
+# need_keys FILE KEY...: fail unless the JSON in FILE has a value for each KEY (a failed
+# fetch leaves FILE empty, and jq -r turns a missing key into "null")
+need_keys() {
+    local f=$1; shift
+    jq -e '. as $o | all($ARGS.positional[]; (($o[.] // "") | tostring) != "")' "$f" --args "$@" >/dev/null \
+        || fail "$f has no value for one of: $*"
+}
+
 # aws cloudwatch
 cat <<EOF > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
 {
@@ -154,17 +164,21 @@ aws ssm get-parameter \
     --with-decryption \
     --query Parameter.Value \
 | jq -r . > /opt/oe/patterns/secret.json
+need_keys /opt/oe/patterns/secret.json username password
 
 DB_PASSWORD=$(cat /opt/oe/patterns/secret.json | jq -r .password)
 DB_USERNAME=$(cat /opt/oe/patterns/secret.json | jq -r .username)
 
-/root/check-secrets.py ${AWS::Region} ${InstanceSecretName}
+/root/check-secrets.py ${AWS::Region} ${InstanceSecretName} || fail "check-secrets.py could not generate the instance secrets"
 
 aws ssm get-parameter \
     --name "/aws/reference/secretsmanager/${InstanceSecretName}" \
     --with-decryption \
     --query Parameter.Value \
 | jq -r . > /opt/oe/patterns/instance.json
+need_keys /opt/oe/patterns/instance.json access_key_id otp_secret secret_access_key secret_key_base \
+    smtp_password vapid_private_key vapid_public_key active_record_encryption_deterministic_key \
+    active_record_encryption_key_derivation_salt active_record_encryption_primary_key
 
 ACCESS_KEY_ID=$(cat /opt/oe/patterns/instance.json | jq -r .access_key_id)
 OTP_SECRET=$(cat /opt/oe/patterns/instance.json | jq -r .otp_secret)
@@ -230,10 +244,22 @@ service nginx restart
 # Database setup: create+migrate for new installs, migrate for upgrades
 # db:setup will fail if database already exists, so we run db:migrate after to handle both cases
 su - mastodon -c "cd /home/mastodon/live && RAILS_ENV=production /home/mastodon/.rbenv/shims/bundle exec rake db:setup" || true
-su - mastodon -c "cd /home/mastodon/live && RAILS_ENV=production /home/mastodon/.rbenv/shims/bundle exec rake db:migrate"
+su - mastodon -c "cd /home/mastodon/live && RAILS_ENV=production /home/mastodon/.rbenv/shims/bundle exec rake db:migrate" \
+    || fail "rake db:migrate failed"
 
-systemctl restart mastodon-web mastodon-sidekiq mastodon-streaming
-success=$?
+systemctl restart mastodon-web mastodon-sidekiq mastodon-streaming || fail "could not start Mastodon"
+
+# signal success only once Mastodon answers the ALB health check (/health)
+# through nginx, not merely when systemctl returns
+success=1
+for i in $(seq 1 60); do
+  if curl -sfk -o /dev/null --max-time 10 https://127.0.0.1/health; then
+    success=0
+    break
+  fi
+  sleep 10
+done
+[ $success -eq 0 ] || echo "ERROR: Mastodon did not answer /health within 10 minutes"
 cfn-signal --exit-code $success --stack ${AWS::StackName} --resource Asg --region ${AWS::Region}
 
 # rebuild indexes...this also happens every hour via cron
