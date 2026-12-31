@@ -1,5 +1,7 @@
 # Unreleased
 
+* Update the architecture diagram: ElastiCache Valkey (was Redis) and the Route 53 record
+
 # 3.0.0
 
 **Upgrade notes for existing 2.x stacks. Plan a 1-hour maintenance window.**
